@@ -158,16 +158,33 @@ def query_history(hours=8, sensor=None):
             conn.close()
         return None
 
-def collector_loop(host, sensor_id):
+# Registers the sensor on first successful contact, so a sensor that was
+# unreachable when the server started is still picked up later.
+def collect_once(host):
+    try:
+        url = f'http://{host}/measures/current'
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            data = json.loads(resp.read())
+    except Exception as e:
+        print(f"Collector error ({host}): {e}", flush=True)
+        return
+
+    serial = data.get('serialno', '')
+    if not serial:
+        print(f"Collector error ({host}): no serialno in response", flush=True)
+        return
+
+    sensor_id = f'airgradient:{serial}'
+    if sensor_registry.get(sensor_id) != host:
+        sensor_registry[sensor_id] = host
+        print(f"Detected sensor {sensor_id} (model {data.get('model', '')}) at {host}", flush=True)
+
+    store_reading(data, sensor_id)
+
+
+def collector_loop(host):
     while True:
-        try:
-            url = f'http://{host}/measures/current'
-            req = urllib.request.Request(url)
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read())
-                store_reading(data, sensor_id)
-        except Exception as e:
-            print(f"Collector error ({host}): {e}")
+        collect_once(host)
         time.sleep(COLLECT_INTERVAL)
 
 
@@ -373,10 +390,10 @@ if __name__ == '__main__':
                 except Exception as e:
                     print(f"  Failed: {csv_file}: {e}", flush=True)
 
-        for sid, host in sensor_registry.items():
-            t = threading.Thread(target=collector_loop, args=(host, sid), daemon=True)
+        for host in AIRGRADIENT_HOSTS:
+            t = threading.Thread(target=collector_loop, args=(host,), daemon=True)
             t.start()
-            print(f"Collector started for {sid} @ {host} (every {COLLECT_INTERVAL}s)", flush=True)
+            print(f"Collector started for {host} (every {COLLECT_INTERVAL}s)", flush=True)
 
     server = make_server(PORT)
     print(f'Serving on http://localhost:{PORT}')

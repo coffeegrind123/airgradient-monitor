@@ -137,5 +137,27 @@ class ConcurrencyTest(unittest.TestCase):
             httpd.shutdown()
 
 
+class CollectorTest(unittest.TestCase):
+    def setUp(self):
+        server.sensor_registry.clear()
+
+    def test_collect_registers_sensor_missed_at_startup(self):
+        payload = json.dumps({'serialno': 'abc123', 'model': 'I-9PSL', 'rco2': 500}).encode()
+        stored = []
+        with mock.patch.object(server.urllib.request, 'urlopen', return_value=FakeResp(payload)), \
+                mock.patch.object(server, 'store_reading', side_effect=lambda d, sid: stored.append(sid)), \
+                mock.patch('sys.stdout', new_callable=io.StringIO):
+            server.collect_once('10.0.0.5')
+        self.assertEqual(server.sensor_registry, {'airgradient:abc123': '10.0.0.5'})
+        self.assertEqual(stored, ['airgradient:abc123'])
+
+    def test_collect_survives_unreachable_sensor(self):
+        with mock.patch.object(server.urllib.request, 'urlopen',
+                               side_effect=server.urllib.error.URLError('timed out')), \
+                mock.patch('sys.stdout', new_callable=io.StringIO):
+            server.collect_once('10.0.0.5')
+        self.assertEqual(server.sensor_registry, {})
+
+
 if __name__ == '__main__':
     unittest.main()
