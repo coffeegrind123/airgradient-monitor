@@ -339,6 +339,12 @@ class ProxyHandler(http.server.SimpleHTTPRequestHandler):
             super().log_message(format, *args)
 
 
+# Threaded: a slow or unreachable sensor in one proxied request must not
+# stall the static files, history and sensors endpoints behind it.
+def make_server(port):
+    return http.server.ThreadingHTTPServer(('0.0.0.0', port), ProxyHandler)
+
+
 if __name__ == '__main__':
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
@@ -365,7 +371,7 @@ if __name__ == '__main__':
             t.start()
             print(f"Collector started for {sid} @ {host} (every {COLLECT_INTERVAL}s)", flush=True)
 
-    server = http.server.HTTPServer(('0.0.0.0', PORT), ProxyHandler)
+    server = make_server(PORT)
     print(f'Serving on http://localhost:{PORT}')
     print(f'Polling {len(AIRGRADIENT_HOSTS)} host(s): {", ".join(AIRGRADIENT_HOSTS)}')
     server.serve_forever()

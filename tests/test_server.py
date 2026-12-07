@@ -1,0 +1,94 @@
+# stdlib unittest only (no deps). Run with: python3 -m unittest discover -s tests
+import http.client
+import io
+import json
+import os
+import sys
+import threading
+import time
+import unittest
+from http import HTTPStatus
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import server  # noqa: E402
+
+
+class FakeCursor:
+    def __init__(self, rows=None):
+        self.rows = rows or []
+        self.executed = []
+
+    def execute(self, sql, params=None):
+        self.executed.append((sql, params))
+
+    def fetchall(self):
+        return self.rows
+
+    def close(self):
+        pass
+
+
+class FakeConn:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def cursor(self, dictionary=False):
+        return self._cursor
+
+    def commit(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class FakeResp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def start_server():
+    httpd = server.make_server(0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, httpd.server_address[1]
+
+
+def get(port, path, timeout=10):
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=timeout)
+    conn.request('GET', path)
+    resp = conn.getresponse()
+    body = resp.read()
+    conn.close()
+    return resp.status, body
+
+
+class ConcurrencyTest(unittest.TestCase):
+    def test_slow_sensor_does_not_block_other_requests(self):
+        def slow_urlopen(*a, **kw):
+            time.sleep(3)
+            raise server.urllib.error.URLError('timed out')
+
+        httpd, port = start_server()
+        try:
+            with mock.patch.object(server.urllib.request, 'urlopen', side_effect=slow_urlopen), \
+                    mock.patch.object(server, 'get_db', return_value=FakeConn(FakeCursor())), \
+                    mock.patch('sys.stderr', new_callable=io.StringIO):
+                slow = threading.Thread(target=get, args=(port, '/api/measures/current'))
+                slow.start()
+                time.sleep(0.3)
+                t0 = time.time()
+                status, _ = get(port, '/api/history?hours=8')
+                elapsed = time.time() - t0
+                slow.join()
+            self.assertEqual(status, 200)
+            self.assertLess(elapsed, 1.0)
+        finally:
+            httpd.shutdown()
+
+
+if __name__ == '__main__':
+    unittest.main()
