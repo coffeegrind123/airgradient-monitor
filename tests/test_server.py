@@ -66,6 +66,25 @@ def get(port, path, timeout=10):
     return resp.status, body
 
 
+class LogMessageTest(unittest.TestCase):
+    def test_log_error_with_httpstatus_does_not_raise(self):
+        # send_error -> log_error("code %d, message %s", HTTPStatus.NOT_FOUND, ...)
+        h = server.ProxyHandler.__new__(server.ProxyHandler)
+        h.client_address = ('127.0.0.1', 0)
+        h.requestline = 'GET /favicon.ico HTTP/1.1'
+        with mock.patch('sys.stderr', new_callable=io.StringIO):
+            h.log_error('code %d, message %s', HTTPStatus.NOT_FOUND, 'File not found')
+
+    def test_missing_file_returns_404(self):
+        httpd, port = start_server()
+        try:
+            with mock.patch('sys.stderr', new_callable=io.StringIO):
+                status, _ = get(port, '/no-such-file.ico')
+            self.assertEqual(status, 404)
+        finally:
+            httpd.shutdown()
+
+
 class ConcurrencyTest(unittest.TestCase):
     def test_slow_sensor_does_not_block_other_requests(self):
         def slow_urlopen(*a, **kw):

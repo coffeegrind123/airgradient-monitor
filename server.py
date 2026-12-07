@@ -335,7 +335,7 @@ class ProxyHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def log_message(self, format, *args):
-        if '/api/' in (args[0] if args else ''):
+        if '/api/' in (str(args[0]) if args else ''):
             super().log_message(format, *args)
 
 
