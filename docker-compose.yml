@@ -9,7 +9,7 @@ services:
       - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - "//c/users/user/downloads/as/data/airgradient/initdb:/docker-entrypoint-initdb.d"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pairgradient"]
