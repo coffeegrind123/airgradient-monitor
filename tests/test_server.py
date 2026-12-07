@@ -85,6 +85,24 @@ class LogMessageTest(unittest.TestCase):
             httpd.shutdown()
 
 
+class HistoryTest(unittest.TestCase):
+    def test_filters_by_requested_sensor(self):
+        cur = FakeCursor()
+        with mock.patch.object(server, 'get_db', return_value=FakeConn(cur)):
+            server.query_history(8, 'airgradient:abc')
+        sql, params = cur.executed[0]
+        self.assertIn('sensor_id = %s', sql)
+        self.assertEqual(params[0], 'airgradient:abc')
+
+    def test_all_time_filters_by_requested_sensor(self):
+        cur = FakeCursor()
+        with mock.patch.object(server, 'get_db', return_value=FakeConn(cur)):
+            server.query_history(0, 'airgradient:abc')
+        sql, params = cur.executed[0]
+        self.assertIn('sensor_id = %s', sql)
+        self.assertEqual(params, ('airgradient:abc',))
+
+
 class ConcurrencyTest(unittest.TestCase):
     def test_slow_sensor_does_not_block_other_requests(self):
         def slow_urlopen(*a, **kw):

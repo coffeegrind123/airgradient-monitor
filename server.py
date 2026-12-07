@@ -135,14 +135,14 @@ def query_history(hours=8, sensor=None):
                        humidity_raw, humidity_corrected, tvoc_ppb, tvoc_index, nox_index,
                        pm1, pm10, aggregated_records"""
         if hours == 0:
-            if SENSOR_ID:
-                cursor.execute(f"SELECT {select_cols} FROM measures WHERE sensor_id = %s ORDER BY recorded_at_utc ASC", (SENSOR_ID,))
+            if sensor:
+                cursor.execute(f"SELECT {select_cols} FROM measures WHERE sensor_id = %s ORDER BY recorded_at_utc ASC", (sensor,))
             else:
                 cursor.execute(f"SELECT {select_cols} FROM measures ORDER BY recorded_at_utc ASC")
         else:
             since = datetime.utcnow() - timedelta(hours=hours)
-            if SENSOR_ID:
-                cursor.execute(f"SELECT {select_cols} FROM measures WHERE sensor_id = %s AND recorded_at_utc >= %s ORDER BY recorded_at_utc ASC", (SENSOR_ID, since))
+            if sensor:
+                cursor.execute(f"SELECT {select_cols} FROM measures WHERE sensor_id = %s AND recorded_at_utc >= %s ORDER BY recorded_at_utc ASC", (sensor, since))
             else:
                 cursor.execute(f"SELECT {select_cols} FROM measures WHERE recorded_at_utc >= %s ORDER BY recorded_at_utc ASC", (since,))
         rows = cursor.fetchall()
