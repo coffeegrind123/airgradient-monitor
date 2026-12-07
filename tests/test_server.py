@@ -102,6 +102,16 @@ class HistoryTest(unittest.TestCase):
         self.assertIn('sensor_id = %s', sql)
         self.assertEqual(params, ('airgradient:abc',))
 
+    def test_bad_hours_returns_400(self):
+        httpd, port = start_server()
+        try:
+            with mock.patch('sys.stderr', new_callable=io.StringIO):
+                status, body = get(port, '/api/history?hours=abc')
+            self.assertEqual(status, 400)
+            self.assertIn('error', json.loads(body))
+        finally:
+            httpd.shutdown()
+
 
 class ConcurrencyTest(unittest.TestCase):
     def test_slow_sensor_does_not_block_other_requests(self):

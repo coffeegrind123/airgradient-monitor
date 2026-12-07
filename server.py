@@ -230,7 +230,14 @@ class ProxyHandler(http.server.SimpleHTTPRequestHandler):
                 if '=' in pair:
                     k, v = pair.split('=', 1)
                     params[k] = v
-        hours = int(params.get('hours', '8'))
+        try:
+            hours = int(params.get('hours', '8'))
+        except ValueError:
+            self.send_response(400)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({'error': 'hours must be an integer'}).encode())
+            return
         sensor = urllib.parse.unquote(params.get('sensor', SENSOR_ID))
         rows = query_history(hours, sensor)
         if rows is None:
